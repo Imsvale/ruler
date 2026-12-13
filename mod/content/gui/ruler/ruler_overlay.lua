@@ -9,8 +9,9 @@
 -- descriptor that has none (an action takes only one; vanilla, only the town window's layer
 -- legend has one). A 3D renderable only draws inside the active action's descriptor
 -- (network-wireframe, Parallelism, path-visualizer), and a mod entry plugin can't draw at all
--- (Parallelism, 2026-10-09). subscribe() runs in the action's recipe and redraws the action
--- when what's shown changes: the measurements, the zoom (line width), the eye.
+-- (Parallelism, 2026-10-09). The active action redraws when key() changes (the measurements,
+-- the zoom for the line width, the eye), watched at the start of every action function
+-- (ruler_replace.script.lua).
 
 local react = ug_require "::/gui/main/react.lua"
 local builtin = ug_require "::/gui/main/builtin.lua"
@@ -213,17 +214,10 @@ local function currentKey()
 	return shown and (S.version .. ":" .. tostring(zoom.step)) or "off"
 end
 
--- In an action's recipe (ruler_replace.script.lua's ActionDescriptor wrapper): redraws it when
--- what's shown changes. Hooks are called unconditionally so the calling recipe's hook order
--- stays the same.
-function overlay.subscribe()
-	local seen = react.useState(currentKey())
-	react.onStep(function()
-		local ok, key = pcall(currentKey)
-		if ok and seen:old() ~= key then
-			seen:set(key)
-		end
-	end)
+-- What's shown, as a key: the active action redraws when it changes (ruler_replace.script.lua's
+-- ActionFn wrapper compares it every step).
+function overlay.key()
+	return currentKey()
 end
 
 local cache = { key = nil, edges = nil }

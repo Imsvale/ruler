@@ -18,6 +18,16 @@
 -- docs/COMPATIBILITY.md. Installed early (order -1000), so ours is an inner wrapper: what outer
 -- wrappers build passes through ours before our descriptor wrapper decides.
 --
+-- Redrawing the active action when the measurements change: a state hook (and an onStep that
+-- sets it) at the start of every action function, through a wrapper on builtin.ActionFn. Not in
+-- the ActionDescriptor wrapper, where this first was (as in path-visualizer and Parallelism): a
+-- descriptor is built partway through its recipe, often in one branch only, so hooks declared
+-- there take slots the recipe's other branch uses for its own. The construction menu's action
+-- function draws either its own descriptor or the default selector action, whose first hook is
+-- the tooltip's entity ref: after a search in the menu that ref held our state's string, and the
+-- game's entity tooltip failed in entityExists ("Error decoding argument #2", 2026-12-13). Hooks
+-- at the start of the ActionFn take the same slots on every run.
+--
 -- The overlay module is looked up on every call, not once here: a UI reload loads the modules
 -- afresh, and these wrappers (installed once, at startup) would otherwise keep the old ones.
 
@@ -104,6 +114,41 @@ local function doReplace(replacementApi)
 		return
 	end
 
+	-- Every action function runs in a builtin.ActionFn recipe: our hooks go there, before the
+	-- action's own (see the header). Without this, measurements outside the tool still show,
+	-- but only change when the active action happens to redraw.
+	local previousAFN = previous(builtin.ActionFn)
+	if previousAFN then
+		local wrapped = setmetatable({}, { __mode = "k" }) -- action function -> its wrapper, kept the same
+		local function subscribed(fn)
+			local w = wrapped[fn]
+			if not w then
+				w = function(...)
+					-- exactly these two hooks every time, whatever happens below
+					local seen = react.useState("off")
+					react.onStep(function()
+						local o = overlay()
+						local ok, key = pcall(function() return o and o.key() or "off" end)
+						if ok and seen:old() ~= key then
+							seen:set(key)
+						end
+					end)
+					return fn(...)
+				end
+				wrapped[fn] = w
+			end
+			return w
+		end
+		replacementApi.ReplaceRecipe(builtin.ActionFn, wrapParams(previousAFN, function(params)
+			if not isParams(params) or type(params.fn) ~= "function" then return params end
+			local copy = copyOf(params)
+			copy.fn = subscribed(params.fn)
+			return copy
+		end))
+	else
+		log("ActionFn not reachable: measurements outside the tool update only when the active tool redraws")
+	end
+
 	local erBuilt, fscBuilt = false, false -- built since the last descriptor
 	local own = false -- building our own: leave it alone
 
@@ -136,8 +181,6 @@ local function doReplace(replacementApi)
 		erBuilt, fscBuilt = false, false
 		local o = overlay()
 		if not o then return params end
-		local okSub, err = pcall(o.subscribe)
-		if not okSub then logOnce("subscribe", err) end
 		local okShown, shown = pcall(o.shown)
 		if not okShown or not shown then return params end
 		local lines = nil
