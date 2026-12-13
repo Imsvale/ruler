@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1 (revision 4), 2026-12-13
+
+- Fix for Lua error on using the construction menu's search.
+
 ## 1.2.0 (revision 3), 2026-11-12
 
 - Translations: German, Spanish, French, Italian, Dutch, Polish, Russian, Brazilian Portuguese, Japanese, Korean, Chinese (simplified and traditional).
